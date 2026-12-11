@@ -9,8 +9,11 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -63,7 +66,8 @@ public class MainActivity extends Activity {
     static final int REQ_PHOTO = 7;
 
     FrameLayout root, content;
-    LinearLayout drawer;
+    FrameLayout drawer;
+    ImageView blurIv;
     View scrim;
     boolean drawerOpen = false;
     String current = "home";
@@ -214,8 +218,12 @@ public class MainActivity extends Activity {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setGravity(Gravity.CENTER);
         c.setBackground(box(0x33FFFFFF, 14, 0));
-        c.addView(tv(top, 10, true));
-        c.addView(tv(bottom, 16, true));
+        TextView a = tv(top, 10, true);
+        a.setGravity(Gravity.CENTER);
+        TextView b = tv(bottom, 16, true);
+        b.setGravity(Gravity.CENTER);
+        c.addView(a, new LinearLayout.LayoutParams(M, W));
+        c.addView(b, new LinearLayout.LayoutParams(M, W));
         return c;
     }
 
@@ -292,6 +300,18 @@ public class MainActivity extends Activity {
     }
 
     void openDrawer() {
+        // Captura lo que hay detrás del menú y lo difumina para que no se lea.
+        drawer.setVisibility(View.INVISIBLE);
+        scrim.setVisibility(View.GONE);
+        float sc = Build.VERSION.SDK_INT >= 31 ? 0.25f : 0.08f;
+        int bw = Math.max(1, (int) (dp(312) * sc));
+        int bh = Math.max(1, (int) (root.getHeight() * sc));
+        Bitmap bm = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(bm);
+        cv.scale(sc, sc);
+        root.draw(cv);
+        blurIv.setImageBitmap(bm);
+        drawer.setVisibility(View.VISIBLE);
         drawerOpen = true;
         scrim.setVisibility(View.VISIBLE);
         drawer.animate().translationX(0).setDuration(220).start();
@@ -318,24 +338,38 @@ public class MainActivity extends Activity {
 
     void buildDrawer() {
         if (drawer != null) root.removeView(drawer);
-        drawer = new LinearLayout(this);
-        drawer.setOrientation(LinearLayout.VERTICAL);
-        drawer.setBackground(box(0xB8122236, 0, EDGE));
-        drawer.setPadding(dp(24), dp(36), dp(24), dp(24));
+        drawer = new FrameLayout(this);
         drawer.setClickable(true);
-        drawer.addView(avatar(80), new LinearLayout.LayoutParams(dp(80), dp(80)));
-        drawer.addView(tv(Prefs.name(this), 20, true), mp(W, W, 0, 14, 0, 0));
-        drawer.addView(tv("Distrito " + Prefs.district(this), 14, false), mp(W, W, 0, 2, 0, 0));
-        drawer.addView(line(), mp(M, dp(1), 0, 16, 0, 0));
-        drawer.addView(tv(cap(fmt(LocalDate.now(), "d 'de' MMMM 'de' yyyy")), 14, false), mp(W, W, 0, 14, 0, 14));
-        drawer.addView(line(), mp(M, dp(1), 0, 0, 0, 12));
-        drawer.addView(navItem("⌂", "Inicio", "home"));
-        drawer.addView(navItem("◎", "Objetivos", "goals"));
-        drawer.addView(navItem("▦", "Calendario", "calendar"));
-        drawer.addView(navItem("♡", "Atención Pastoral", "pastoral"));
-        drawer.addView(navItem("▣", "Plataformas", "platforms"));
-        drawer.addView(new View(this), new LinearLayout.LayoutParams(M, 0, 1f));
-        drawer.addView(navItem("⚙", "Configuración", "settings"));
+        blurIv = new ImageView(this);
+        blurIv.setScaleType(ImageView.ScaleType.FIT_XY);
+        if (Build.VERSION.SDK_INT >= 31) {
+            blurIv.setRenderEffect(RenderEffect.createBlurEffect(14f, 14f, Shader.TileMode.CLAMP));
+        }
+        drawer.addView(blurIv, new FrameLayout.LayoutParams(M, M));
+        View tint = new View(this);
+        tint.setBackgroundColor(0xA0122236);
+        drawer.addView(tint, new FrameLayout.LayoutParams(M, M));
+        View edge = new View(this);
+        edge.setBackgroundColor(0x40FFFFFF);
+        drawer.addView(edge, new FrameLayout.LayoutParams(dp(1), M, Gravity.END));
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24), dp(36), dp(24), dp(24));
+        drawer.addView(panel, new FrameLayout.LayoutParams(M, M));
+        panel.addView(avatar(80), new LinearLayout.LayoutParams(dp(80), dp(80)));
+        panel.addView(tv(Prefs.name(this), 20, true), mp(W, W, 0, 14, 0, 0));
+        panel.addView(tv("Distrito " + Prefs.district(this), 14, false), mp(W, W, 0, 2, 0, 0));
+        panel.addView(line(), mp(M, dp(1), 0, 16, 0, 0));
+        panel.addView(tv(cap(fmt(LocalDate.now(), "d 'de' MMMM 'de' yyyy")), 14, false), mp(W, W, 0, 14, 0, 14));
+        panel.addView(line(), mp(M, dp(1), 0, 0, 0, 12));
+        panel.addView(navItem("⌂", "Inicio", "home"));
+        panel.addView(navItem("◎", "Objetivos", "goals"));
+        panel.addView(navItem("▦", "Calendario", "calendar"));
+        panel.addView(navItem("♡", "Atención Pastoral", "pastoral"));
+        panel.addView(navItem("▣", "Plataformas", "platforms"));
+        panel.addView(new View(this), new LinearLayout.LayoutParams(M, 0, 1f));
+        panel.addView(navItem("⚙", "Configuración", "settings"));
         root.addView(drawer, new FrameLayout.LayoutParams(dp(312), M));
         drawer.setTranslationX(drawerOpen ? 0 : -dp(312));
     }
